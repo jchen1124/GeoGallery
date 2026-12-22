@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" role="img" aria-labelledby="title desc">
+<title id="title">GeoGallery system architecture</title>
+<desc id="desc">React frontend communicates with an Express REST API, Google Identity and Supabase Auth, Mapbox and Google Places. The API stores metadata in Supabase PostgreSQL, images in S3, and caches and rate-limit counters in Redis. Image bytes flow directly between browser and S3 using signed URLs. Docker Compose defines three containers. GitHub Actions runs build and type checks only. Express verifies access tokens with Supabase Auth and enforces post and bookmark ownership.</desc>
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1 L9 5 L1 9" fill="none" stroke="#65788c" stroke-width="1.7"/></marker>
+<marker id="mediaArrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1 L9 5 L1 9" fill="none" stroke="#278779" stroke-width="1.7"/></marker>
+</defs>
+<style>text{font-family:Arial,Helvetica,sans-serif;fill:#152638}.small{font-size:20px;fill:#566a7e}.body{font-size:23px;fill:#40576b}.heading{font-size:29px;font-weight:700}.eyebrow{font-size:18px;font-weight:700;letter-spacing:2px;fill:#617489}.edge{font-size:21px;fill:#435b70;paint-order:stroke;stroke:#f8fafc;stroke-width:9px;stroke-linejoin:round}.wire{fill:none;stroke:#65788c;stroke-width:2.4;stroke-linejoin:round;marker-end:url(#arrow)}.both{marker-start:url(#arrow)}</style>
+<rect width="1920" height="1080" fill="#f8fafc"/>
+<rect x="0" width="14" height="1080" fill="#278779"/>
+
+<text x="80" y="73" class="body" style="font-size:48px;font-weight:700;letter-spacing:-1px">GeoGallery</text>
+<text x="357" y="72" class="body" style="font-size:34px;fill:#617489">System architecture</text>
+<text x="80" y="113" class="body" style="font-size:24px;fill:#617489">Geotagged photos • interactive exploration • saved places</text>
+<text x="1835" y="71" class="eyebrow" text-anchor="end">IMPLEMENTATION OVERVIEW</text>
+<text x="1835" y="106" class="small" text-anchor="end">Repository-verified flows</text>
+<rect x="60" y="385" width="480" height="315" rx="22" fill="#f1f5fb" stroke="#e0e7ef" stroke-width="1.6"/>
+<rect x="780" y="385" width="440" height="315" rx="22" fill="#f0f7f5" stroke="#dfebe6" stroke-width="1.6"/>
+<rect x="1440" y="200" width="400" height="640" rx="22" fill="#faf5ed" stroke="#ece2d5" stroke-width="1.6"/>
+<text x="80" y="402" class="eyebrow" >01  /  BROWSER</text>
+<text x="800" y="411" class="eyebrow" >02  /  APPLICATION SERVER</text>
+<rect x="80" y="220" width="440" height="135" rx="18" fill="#f3effb" stroke="#b8a2d2" stroke-width="1.6"/>
+<text x="104" y="251" class="eyebrow" >IDENTITY</text>
+<text x="104" y="288" class="heading" >Google + Supabase Auth</text>
+<text x="104" y="324" class="body" >Google ID token → Supabase session</text>
+<rect x="80" y="430" width="440" height="250" rx="18" fill="#edf4ff" stroke="#9ab7df" stroke-width="1.6"/>
+<text x="104" y="461" class="eyebrow" >FRONTEND</text>
+<text x="104" y="498" class="heading" >React · TypeScript · Vite</text>
+<text x="104" y="534" class="body" >Router + photo / map interface</text>
+<text x="104" y="566" class="body" >Posts, uploads and bookmarks</text>
+<text x="104" y="598" class="body" >AuthContext + UI access checks</text>
+<text x="104" y="653" class="small" >Mapbox GL / react-map-gl · Material UI</text>
+<rect x="800" y="430" width="400" height="250" rx="18" fill="#eaf7f4" stroke="#7cb9ae" stroke-width="1.6"/>
+<text x="824" y="461" class="eyebrow" >BACKEND</text>
+<text x="824" y="498" class="heading" >Node.js + Express</text>
+<text x="824" y="534" class="body" >REST: posts, bookmarks, geocode</text>
+<text x="824" y="566" class="body" >Uploads + ownership checks</text>
+<text x="824" y="598" class="body" >AWS SDK signs image GET URLs</text>
+<text x="824" y="653" class="small" >Redis-backed IP limits on costly routes</text>
+<rect x="1460" y="220" width="360" height="140" rx="18" fill="#fff5e8" stroke="#dcc099" stroke-width="1.6"/>
+<text x="1484" y="251" class="eyebrow" >DATA</text>
+<text x="1484" y="288" class="heading" >Supabase PostgreSQL</text>
+<text x="1484" y="324" class="body" >Post metadata + bookmarks</text>
+<text x="1484" y="346" class="small" >Coordinates + S3 object keys</text>
+<rect x="1460" y="450" width="360" height="140" rx="18" fill="#fff5e8" stroke="#dcc099" stroke-width="1.6"/>
+<text x="1484" y="481" class="eyebrow" >IMAGE STORAGE</text>
+<text x="1484" y="518" class="heading" >Amazon S3</text>
+<text x="1484" y="554" class="body" >Upload / delete image objects</text>
+<text x="1484" y="576" class="small" >Signed GET URLs: 7-day expiry</text>
+<rect x="1460" y="680" width="360" height="140" rx="18" fill="#fff5e8" stroke="#dcc099" stroke-width="1.6"/>
+<text x="1484" y="711" class="eyebrow" >CACHE + RATE LIMITS</text>
+<text x="1484" y="748" class="heading" >Redis</text>
+<text x="1484" y="784" class="body" >Addresses + signed URL cache</text>
+<text x="1484" y="806" class="small" >Shared IP request counters</text>
+<rect x="80" y="740" width="440" height="80" rx="18" fill="#edf4ff" stroke="#9ab7df" stroke-width="1.6"/>
+<text x="104" y="775" class="heading" >Google Places</text>
+<text x="104" y="804" class="small" >Address autocomplete + coordinates</text>
+<rect x="800" y="740" width="400" height="80" rx="18" fill="#edf4ff" stroke="#9ab7df" stroke-width="1.6"/>
+<text x="824" y="775" class="heading" >Mapbox</text>
+<text x="824" y="804" class="small" >Map styles / tiles + reverse geocoding</text>
+<path d="M300 355 V430" class="wire both"/>
+<text x="321" y="380" class="edge" >Sign-in / session</text>
+<path d="M520 520 H800" class="wire"/>
+<text x="660" y="487" class="edge" text-anchor="middle">Token for protected calls</text>
+<text x="660" y="511" class="edge" text-anchor="middle">JSON / image upload</text>
+<path d="M800 585 H520" class="wire"/>
+<text x="660" y="571" class="edge" text-anchor="middle">JSON + signed URLs</text>
+<path d="M1200 470 H1320 V290 H1460" class="wire both"/>
+<text x="1335" y="389" class="edge" >Supabase SDK</text>
+<text x="1335" y="416" class="edge" >Data API</text>
+<path d="M1200 540 H1460" class="wire"/>
+<text x="1330" y="525" class="edge" text-anchor="middle">Upload / delete / HEAD</text>
+<path d="M1200 620 H1320 V750 H1460" class="wire both"/>
+<text x="1337" y="654" class="edge" >Cache + counters</text>
+<path d="M1000 680 V740" class="wire both"/>
+<text x="1018" y="708" class="edge" >Reverse geocode</text>
+<text x="1018" y="733" class="edge" >on cache miss</text>
+<path d="M520 640 H660 V780 H800" class="wire both"/>
+<text x="675" y="711" class="edge" >Map styles</text>
+<text x="675" y="738" class="edge" >and tiles</text>
+<path d="M300 680 V740" class="wire both"/>
+<text x="320" y="717" class="edge" >Search / results</text>
+<path d="M520 460 H600 V170 H1870 V520 H1820" class="wire both" style="stroke:#278779;marker-end:url(#mediaArrow);marker-start:url(#mediaArrow)"/>
+<path d="M585 288 H615" stroke="#f8fafc" stroke-width="12"/>
+<path d="M1000 430 V288 H520" class="wire both"/>
+<text x="785" y="270" class="edge" text-anchor="middle">Verify access token / user ID</text>
+<text x="1180" y="157" class="edge" text-anchor="middle" style="fill:#278779;font-weight:700">DIRECT IMAGE DELIVERY  ·  Browser ↔ S3 via signed GET URL</text>
+<text x="80" y="880" class="eyebrow" >03  /  BUILD &amp; DEPLOYMENT CONFIGURATION</text>
+<rect x="80" y="901" width="640" height="112" rx="18" fill="#f0f3f7" stroke="#d6dfe9" stroke-width="1.6"/>
+<text x="104" y="934" class="heading" >GitHub Actions · CI</text>
+<text x="104" y="967" class="body" >Push / PR → frontend build + backend typecheck</text>
+<text x="104" y="995" class="small" >No deployment job defined in the workflow</text>
+<rect x="750" y="901" width="1070" height="112" rx="18" fill="#f0f3f7" stroke="#d6dfe9" stroke-width="1.6"/>
+<text x="774" y="934" class="heading" >Docker Compose</text>
+<text x="774" y="967" class="body" >3 containers → Nginx frontend  |  Node 20 API  |  Redis 7 + data volume</text>
+<text x="774" y="995" class="small" >Frontend: Vite build → Nginx     •     Backend container runs npm run dev</text>
+<text x="80" y="1049" class="small" >Protected requests use a Supabase access token. Express checks ownership before deleting posts or accessing bookmarks.</text>
+<text x="1835" y="1049" class="small" text-anchor="end">Hosting details: see notes</text>
+</svg>

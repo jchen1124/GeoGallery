@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useCallback, useState, useEffect, useRef } from "react";
 import Map, { Marker, Popup } from "react-map-gl/mapbox";
 import type { MapRef } from "react-map-gl/mapbox";
 import Form from "./Form";
@@ -8,6 +8,7 @@ import "../styles/MapView.css";
 import { getAddressFromCoords } from "../utils/geocoding";
 import RoomIcon from "@mui/icons-material/Room";
 import { useAuth } from "../context/AuthContext";
+import { authenticatedFetch } from "../lib/api";
 import { useAlert } from "./Alert";
 import Menu from "./Menu";
 import SavedPostsPanel from "./SavedPostsPanel";
@@ -113,6 +114,7 @@ const MapView = () => {
   const [postToDelete, setPostToDelete] = useState<Post | null>(null);
 
   const { user } = useAuth();
+  const userId = user?.id;
 
   useEffect(() => {
     window.localStorage.setItem("globe-pin-theme", themeMode);
@@ -123,13 +125,11 @@ const MapView = () => {
     };
   }, [themeMode]);
 
-  // Reusable function to fetch posts
-  const fetchPosts = async () => {
-    // console.time('Supabase_Fetch'); // Start timer
+  const fetchPosts = useCallback(async () => {
     try {
       let url = `${import.meta.env.VITE_API_URL}/api/posts/`;
-      if (showMyPostsOnly && user) {
-        url += `?user_id=${user.id}`;
+      if (showMyPostsOnly && userId) {
+        url += `?user_id=${userId}`;
       }
       const response = await fetch(url);
       if (!response.ok) {
@@ -140,31 +140,7 @@ const MapView = () => {
     } catch (error) {
       console.error("Error fetching posts:", error);
     }
-  };
-
-  const fetchBookmarkedPostIds = async () => {
-    if (!user) {
-      setBookedMarkedPostIds(new Set());
-      return;
-    }
-
-    try {
-      const response = await fetch(
-        `${import.meta.env.VITE_API_URL}/api/bookmarks?user_id=${user.id}`,
-      );
-
-      if (!response.ok) {
-        throw new Error("Failed to fetch bookmarked posts");
-      }
-
-      const bookmarkedPosts = await response.json();
-      setBookedMarkedPostIds(
-        new Set(bookmarkedPosts.map((post: Post) => post.id)),
-      );
-    } catch (error) {
-      console.error("Error fetching bookmarked posts:", error);
-    }
-  };
+  }, [showMyPostsOnly, userId]);
 
   // Responsive map view based on screen size
   useEffect(() => {
@@ -182,11 +158,30 @@ const MapView = () => {
   // Fetch posts on mount and when filter changes
   useEffect(() => {
     fetchPosts();
-  }, [showMyPostsOnly, user]); // dependency on showMyPostsOnly and user
+  }, [fetchPosts]);
 
   useEffect(() => {
-    fetchBookmarkedPostIds();
-  }, [user]);
+    setBookedMarkedPostIds(new Set());
+    if (!userId) return;
+
+    // Discard a pending response if the user signs out or changes accounts.
+    const controller = new AbortController();
+    const { signal } = controller;
+    async function loadBookmarks() {
+      try {
+        const response = await authenticatedFetch("/api/bookmarks", { signal });
+        if (!response.ok) throw new Error("Failed to fetch bookmarked posts");
+        const posts: Post[] = await response.json();
+        if (!signal.aborted) {
+          setBookedMarkedPostIds(new Set(posts.map((post) => post.id)));
+        }
+      } catch (error) {
+        if (!signal.aborted) console.error("Error fetching bookmarked posts:", error);
+      }
+    }
+    loadBookmarks();
+    return () => controller.abort();
+  }, [userId]);
 
   useEffect(() => {
     if (!isGuideOpen) {
@@ -229,12 +224,9 @@ const MapView = () => {
 
   const handleDelete = async (postId: number) => {
     try {
-      const response = await fetch(
-        `${import.meta.env.VITE_API_URL}/api/posts/${postId}`,
-        {
-          method: "DELETE",
-        },
-      );
+      const response = await authenticatedFetch(`/api/posts/${postId}`, {
+        method: "DELETE",
+      });
       if (!response.ok) {
         showAlert("Error deleting post", "error");
         return;
@@ -348,14 +340,6 @@ const MapView = () => {
     flyToLocation(post.latitude, post.longitude, 15);
   };
 
-  // TODO: Fetch bookmarked post IDs/posts from /api/bookmarks once the backend flow is wired in.
-  // The panel currently reads from bookmarkedPostIds so the UI can be built separately first.
-  if (showBookmarkedOnly) {
-    console.log(
-      "Bookmarked posts option selected - showing bookmarked posts only",
-    );
-  }
-
   // toggle bookmark status of selected post
   const handleToggleBookmark = async (post: Post) => {
     if (!user) {
@@ -367,8 +351,8 @@ const MapView = () => {
 
     try {
       if (isBookmarked) {
-        const response = await fetch(
-          `${import.meta.env.VITE_API_URL}/api/bookmarks/${post.id}?user_id=${user.id}`,
+        const response = await authenticatedFetch(
+          `/api/bookmarks/${post.id}`,
           { method: "DELETE" },
         );
 
@@ -382,15 +366,14 @@ const MapView = () => {
           return next;
         });
       } else {
-        const response = await fetch(
-          `${import.meta.env.VITE_API_URL}/api/bookmarks`,
+        const response = await authenticatedFetch(
+          "/api/bookmarks",
           {
             method: "POST",
             headers: {
               "Content-Type": "application/json",
             },
             body: JSON.stringify({
-              user_id: user.id,
               post_id: post.id,
             }),
           },
@@ -725,24 +708,10 @@ const MapView = () => {
               }
 
               try {
-                const imageFile = formData.get("image") as File; // Actual image file
-                const data = new FormData();
-                data.append("image", imageFile);
-                data.append("user_id", user.id);
-                data.append(
-                  "description",
-                  formData.get("description") as string,
-                );
-                data.append("latitude", formData.get("latitude") as string);
-                data.append("longitude", formData.get("longitude") as string);
-                data.append("photo_date", formData.get("photo_date") as string);
-                const response = await fetch(
-                  `${import.meta.env.VITE_API_URL}/api/posts/`,
-                  {
-                    method: "POST",
-                    body: data,
-                  },
-                );
+                const response = await authenticatedFetch("/api/posts/", {
+                  method: "POST",
+                  body: formData,
+                });
                 
                 if (response.status === 429) {
                   showAlert(

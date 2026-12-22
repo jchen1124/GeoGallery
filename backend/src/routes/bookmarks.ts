@@ -2,20 +2,22 @@
 
 import { Router } from "express";
 import { supabase } from "../db";
+import { requireAuth } from "../middleware/requireAuth";
 
 const router = Router();
+router.use(requireAuth);
 
 router.post("/", async (req, res) => {
-  const { user_id, post_id } = req.body;
+  const { post_id } = req.body ?? {};
 
-  if (!user_id || !post_id) {
-    return res.status(400).json({ error: "Missing user_id or post_id" });
+  if (!post_id) {
+    return res.status(400).json({ error: "Missing post_id" });
   }
 
   const { data, error } = await supabase
     .from("bookmarks")
     .insert({
-      user_id,
+      user_id: res.locals.userId,
       post_id,
     })
     .select()
@@ -34,16 +36,11 @@ router.post("/", async (req, res) => {
 
 router.delete("/:postId", async (req, res) => {
   const { postId } = req.params;
-  const { user_id } = req.query;
-  
-  if (!user_id) {
-    return res.status(400).json({ error: "Missing user_id" });
-  }
 
   const { error } = await supabase
     .from("bookmarks")
     .delete()
-    .eq("user_id", user_id)
+    .eq("user_id", res.locals.userId)
     .eq("post_id", Number(postId));
 
   if (error) {
@@ -53,13 +50,7 @@ router.delete("/:postId", async (req, res) => {
   res.json({ success: true });
 });
 
-router.get("/", async (req, res) => {
-  const { user_id } = req.query;
-
-  if (!user_id) {
-    return res.status(400).json({ error: "Missing user_id" });
-  }
-
+router.get("/", async (_req, res) => {
   const { data, error } = await supabase
     .from("bookmarks")
     .select(
@@ -68,7 +59,7 @@ router.get("/", async (req, res) => {
       posts (*)
       `
     )
-    .eq("user_id", user_id)
+    .eq("user_id", res.locals.userId)
     .order("created_at", { ascending: false });
 
   if (error) {

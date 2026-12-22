@@ -1,0 +1,88 @@
+---
+config:
+  theme: base
+  themeVariables:
+    fontFamily: Arial, sans-serif
+    fontSize: 20px
+    primaryTextColor: '#152638'
+    lineColor: '#65788c'
+    clusterBkg: '#f6f8fb'
+    clusterBorder: '#d9e2eb'
+  flowchart:
+    curve: stepAfter
+    htmlLabels: false
+    nodeSpacing: 35
+    rankSpacing: 70
+---
+%% GeoGallery — repository-verified architecture, authorization updated 2026-12-17
+%% Editable logical diagram. architecture.svg uses an equivalent, manually composed
+%% 1920 x 1080 presentation layout; Mermaid auto-layout will differ.
+%% Actual source paths and verification boundaries are in architecture.html (Notes).
+%% AUTH: Express verifies Supabase access tokens for uploads, deletion and bookmarks.
+%% HOSTING: README names Vercel / Render / Render Key Value; live setup unverified.
+%% CI: build + typecheck only. No deployment or test execution in the workflow.
+%% DATABASE: Supabase SDK data access; no direct pg connection in runtime code.
+%% STORAGE: GET signing happens in the API; uploads pass through the API.
+%% TTL: signed URL 7 days; URL cache 6 days; reverse-geocode cache 5 minutes.
+%% LIMITS: IP-based geocoding 60/minute, uploads 10/hour.
+%% Supabase Storage is referenced only by a legacy migration utility.
+flowchart LR
+  subgraph Client["BROWSER / FRONTEND"]
+    FE["React + TypeScript + Vite
+Router · map / photo UI · bookmarks
+AuthContext · UI action / ownership checks"]
+  end
+  subgraph Server["NODE.JS BACKEND"]
+    API["Express REST API
+Posts · bookmarks · reverse geocoding
+Multer uploads · CORS · URL signing
+Token verification + ownership checks"]
+  end
+  subgraph Services["DATA & EXTERNAL SERVICES"]
+    AUTH["Google Identity + Supabase Auth
+Google ID token exchanged for Supabase session"]
+    DB[("Supabase PostgreSQL
+Post metadata · coordinates · bookmarks
+Image object keys")]
+    S3["AWS S3
+Image objects · signed GET access"]
+    REDIS["Redis
+Geocoding + signed URL caches
+Shared IP rate-limit counters"]
+    MAP["Mapbox
+Map styles / tiles · reverse geocoding"]
+    PLACES["Google Places
+Address autocomplete + coordinates"]
+  end
+  FE <-->|"Sign-in / ID token exchange / session"| AUTH
+  FE -->|"HTTP requests + bearer token for protected actions"| API
+  API <-->|"Verify access token / user ID"| AUTH
+  API -->|"JSON + signed image URLs"| FE
+  API <-->|"Supabase SDK / data API: metadata"| DB
+  API -->|"AWS SDK: upload / delete / HEAD"| S3
+  FE <-->|"Signed GET / image bytes directly"| S3
+  API <-->|"Cache reads / writes + counters"| REDIS
+  API <-->|"Reverse geocode on cache miss"| MAP
+  FE <-->|"Map styles / tiles"| MAP
+  FE <-->|"Search / place results"| PLACES
+  subgraph Delivery["BUILD & DEPLOYMENT CONFIGURATION — SEPARATE FROM RUNTIME FLOWS"]
+    GIT["GitHub push / pull request"] --> CI["GitHub Actions CI
+Frontend build + backend typecheck
+No CD job defined"]
+    COMPOSE["Docker Compose"] -.-> WEB["Frontend image
+Vite build → Nginx :80"]
+    COMPOSE -.-> NODE["Backend image
+Node 20 · npm run dev :3001"]
+    COMPOSE -.-> CACHE["Redis 7 container
+Named data volume"]
+  end
+  classDef browser fill:#edf4ff,stroke:#4d79bc,color:#152638,stroke-width:2px
+  classDef api fill:#eaf7f4,stroke:#278779,color:#152638,stroke-width:2px
+  classDef auth fill:#f3effb,stroke:#8a6ab0,color:#152638,stroke-width:2px
+  classDef data fill:#fff5e8,stroke:#c38735,color:#152638,stroke-width:2px
+  classDef infra fill:#f2f5f9,stroke:#8b9bad,color:#152638
+  class FE,MAP,PLACES browser
+  class API api
+  class AUTH auth
+  class DB,S3,REDIS data
+  class GIT,CI,COMPOSE,WEB,NODE,CACHE infra

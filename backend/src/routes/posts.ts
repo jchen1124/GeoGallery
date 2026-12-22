@@ -4,6 +4,7 @@ import multer from "multer";
 import { supabase } from "../db";
 import { redisClient } from "../redis";
 import { uploadRateLimiter } from "../middleware/rateLimit";
+import { requireAuth } from "../middleware/requireAuth";
 
 const router = Router();
 const upload = multer(); // For parsing multipart/form-data
@@ -64,6 +65,7 @@ const getImageUrl = async (imagePath: string | null) => {
 };
 
 router.get("/", async (req, res) => {
+  // All posts are public. This only filters the map by author.
   const { user_id } = req.query;
 
   let query = supabase
@@ -89,21 +91,22 @@ router.get("/", async (req, res) => {
   res.json(postsWithImageUrls);
 });
 
-router.post("/", uploadRateLimiter, upload.single("image"), async (req, res) => {
+router.post("/", uploadRateLimiter, requireAuth, upload.single("image"), async (req, res) => {
   try {
-    const { description, latitude, longitude, user_id, photo_date } = req.body;
+    const { description, latitude, longitude, photo_date } = req.body ?? {};
+    const userId = res.locals.userId;
     const imageFile = req.file;
 
     if (!imageFile) {
       return res.status(400).json({ error: "Image file is required" });
     }
 
-    if (!user_id || !latitude || !longitude) {
+    if (!latitude || !longitude) {
       return res.status(400).json({ error: "Missing required fields" });
     }
 
     const fileExtension = imageFile.originalname.split(".").pop();
-    const fileName = `${user_id}-${Date.now()}.${fileExtension}`;
+    const fileName = `${userId}-${Date.now()}.${fileExtension}`;
 
     // Upload the image before inserting the post so the database never points
     // at an object that failed to upload.
@@ -124,7 +127,7 @@ router.post("/", uploadRateLimiter, upload.single("image"), async (req, res) => 
     // Only after the S3 upload succeeds do we persist the post metadata.
     const createdAt = new Date().toISOString();
     const { error: insertError } = await supabase.from("posts").insert({
-      user_id,
+      user_id: userId,
       image_url: fileName,
       description: description || "",
       latitude: parseFloat(latitude),
@@ -154,23 +157,25 @@ router.post("/", uploadRateLimiter, upload.single("image"), async (req, res) => 
   }
 });
 
-router.delete("/:id", async (req, res) => {
+router.delete("/:id", requireAuth, async (req, res) => {
   const postId = req.params.id;
   const numericId = Number(postId);
-  if (isNaN(numericId)) {
+  if (!Number.isSafeInteger(numericId) || numericId < 1) {
     return res.status(400).json({ error: "Invalid post ID" });
   }
 
-  // Fetch the S3 object key before deleting the row so storage can be cleaned up.
-  const { data: postData, error: fetchError } = await supabase
+  // Only the owner can delete the row. Clean up storage only for a deleted row.
+  const { data, error } = await supabase
     .from("posts")
-    .select("image_url")
+    .delete()
     .eq("id", numericId)
-    .single();
+    .eq("user_id", res.locals.userId)
+    .select("image_url");
 
-  if (fetchError) {
-    return res.status(500).json({ error: fetchError.message });
+  if (error) {
+    return res.status(500).json({ error: "Failed to delete post" });
   }
+  const postData = data?.[0];
   if (!postData) {
     return res.status(404).json({ error: "Post not found" });
   }
@@ -190,21 +195,6 @@ router.delete("/:id", async (req, res) => {
     }
   }
 
-  // Delete the database row after storage cleanup has been attempted.
-  const { data, error } = await supabase
-    .from("posts")
-    .delete()
-    .eq("id", numericId)
-    .select();
-
-  // console.log("Supabase delete result:", { data, error });
-
-  if (error) {
-    return res.status(500).json({ error: error.message });
-  }
-  if (!data || data.length === 0) {
-    return res.status(404).json({ error: "Post not found or already deleted" });
-  }
   res.json({ success: true });
 });
 export default router;
