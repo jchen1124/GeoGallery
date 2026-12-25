@@ -81,6 +81,18 @@ describe("Protected API requests", () => {
 });
 
 describe("Post ownership", () => {
+  it.each(["/api/posts", "/api/posts?user_id=alice"])(
+    "only requests approved posts for %s, even for the uploader",
+    async (path) => {
+      database.mockResolvedValue(Response.json([]));
+      await request(app).get(path).set(auth).expect(200, []);
+      const filters = new URL(databaseRequest().url).searchParams;
+      expect(filters.get("status")).toBe("eq.approved");
+      expect(filters.get("user_id")).toBe(path.includes("?") ? "eq.alice" : null);
+      expect(send).not.toHaveBeenCalled();
+    },
+  );
+
   it("uses the verified identity for both the upload key and post owner", async () => {
     database.mockResolvedValue(new Response(null, { status: 201 }));
     await request(app).post("/api/posts").set(auth)
@@ -113,17 +125,43 @@ describe("Post ownership", () => {
 });
 
 describe("Bookmark ownership", () => {
-  it("ignores a forged owner in a bookmark body", async () => {
-    database.mockResolvedValue(Response.json({ user_id: "alice", post_id: 12 }));
+  it("only bookmarks an approved post and ignores a forged owner", async () => {
+    database.mockResolvedValueOnce(Response.json([{ id: 12 }]))
+      .mockResolvedValueOnce(Response.json({ user_id: "alice", post_id: 12 }));
     await request(app).post("/api/bookmarks").set(auth)
       .send({ user_id: "bob", post_id: 12 }).expect(201);
-    expect(await databaseRequest().json()).toEqual({ user_id: "alice", post_id: 12 });
+    expect(database).toHaveBeenCalledTimes(2);
+    const insert = new Request(...database.mock.calls[1]);
+    expect(insert.method).toBe("POST");
+    expect(await insert.json()).toEqual({ user_id: "alice", post_id: 12 });
   });
 
-  it("only reads the signed-in user's bookmarks", async () => {
+  it("does not reveal or bookmark a pending or missing post", async () => {
+    database.mockResolvedValue(Response.json([]));
+    await request(app).post("/api/bookmarks").set(auth)
+      .send({ post_id: 12 }).expect(404, { error: "Post not found" });
+    const lookup = databaseRequest();
+    const url = new URL(lookup.url);
+    expect(lookup.method).toBe("GET");
+    expect(url.pathname).toBe("/rest/v1/posts");
+    expect(url.searchParams.get("id")).toBe("eq.12");
+    expect(url.searchParams.get("status")).toBe("eq.approved");
+  });
+
+  it("does not create a bookmark if the approval check fails", async () => {
+    database.mockResolvedValue(Response.json({ message: "failed" }, { status: 400 }));
+    await request(app).post("/api/bookmarks").set(auth)
+      .send({ post_id: 12 }).expect(500, { error: "Failed to verify post" });
+    expect(database).toHaveBeenCalledTimes(1);
+  });
+
+  it("only reads the signed-in user's bookmarks for approved posts", async () => {
     database.mockResolvedValue(Response.json([{ posts: { id: 12 } }]));
     await request(app).get("/api/bookmarks?user_id=bob").set(auth).expect(200, [{ id: 12 }]);
-    expect(new URL(databaseRequest().url).searchParams.get("user_id")).toBe("eq.alice");
+    const filters = new URL(databaseRequest().url).searchParams;
+    expect(filters.get("user_id")).toBe("eq.alice");
+    expect(filters.get("select")).toBe("posts!inner(*)");
+    expect(filters.get("posts.status")).toBe("eq.approved");
   });
 
   it("limits bookmark deletion to both the post and the signed-in user", async () => {

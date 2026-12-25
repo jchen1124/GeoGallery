@@ -65,12 +65,13 @@ const getImageUrl = async (imagePath: string | null) => {
 };
 
 router.get("/", async (req, res) => {
-  // All posts are public. This only filters the map by author.
+  // "My Posts" narrows the public feed and never includes pending uploads.
   const { user_id } = req.query;
 
   let query = supabase
     .from("posts")
     .select("*")
+    .eq("status", "approved")
     .order("created_at", { ascending: false });
   if (user_id) {
     query = query.eq("user_id", user_id);
