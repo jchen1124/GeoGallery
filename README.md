@@ -134,7 +134,8 @@ Create a second file at `backend/.env`:
 
 ```env
 VITE_SUPABASE_URL=your_supabase_project_url
-VITE_SUPABASEROLE_KEY=your_supabase_service_role_key
+SUPABASE_SERVICE_ROLE_KEY=your_supabase_service_role_key
+ADMIN_USER_ID=your_supabase_user_uuid
 VITE_MAPBOX_TOKEN=your_mapbox_token
 AWS_ACCESS_KEY_ID=your_aws_access_key_id
 AWS_SECRET_ACCESS_KEY=your_aws_secret_access_key
@@ -146,6 +147,11 @@ FRONTEND_URL=http://localhost:8080
 
 Do not commit either `.env` file. The Supabase service-role key and AWS
 credentials must only be used by the backend.
+
+Set `ADMIN_USER_ID` to the reviewer's UUID from Supabase Authentication → Users.
+All routes under `/api/admin` require that user's verified Supabase session.
+`GET /api/admin/me` returns `{"isAdmin":true}` for that account. If the ID is
+unset, admin access is disabled.
 
 Use `REDIS_URL=redis://redis:6379` when the backend runs inside Docker Compose.
 Use `REDIS_URL=redis://localhost:6379` when the backend runs locally with

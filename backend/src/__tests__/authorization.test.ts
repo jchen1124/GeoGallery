@@ -1,6 +1,7 @@
 import express, { type RequestHandler } from "express";
 import request from "supertest";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import admin from "../routes/admin";
 import posts from "../routes/posts";
 import bookmarks from "../routes/bookmarks";
 
@@ -31,6 +32,7 @@ const app = express();
 app.use(express.json());
 app.use("/api/posts", posts);
 app.use("/api/bookmarks", bookmarks);
+app.use("/api/admin", admin);
 
 const auth = { Authorization: "Bearer test-session" };
 
@@ -47,6 +49,7 @@ beforeEach(() => {
 
 describe("Protected API requests", () => {
   it.each([
+    ["get", "/api/admin/me"],
     ["post", "/api/posts"],
     ["delete", "/api/posts/12"],
     ["get", "/api/bookmarks"],
@@ -77,6 +80,31 @@ describe("Protected API requests", () => {
     getUser.mockRejectedValue(new Error("offline"));
     await request(app).get("/api/bookmarks").set(auth).expect(503);
     expect(database).not.toHaveBeenCalled();
+  });
+});
+
+describe("Admin access", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("allows the verified administrator without disclosing their ID", async () => {
+    vi.stubEnv("ADMIN_USER_ID", "alice");
+    await request(app).get("/api/admin/me").set(auth)
+      .expect("Cache-Control", "no-store")
+      .expect(200, { isAdmin: true });
+    expect(getUser).toHaveBeenCalledWith("test-session");
+  });
+
+  it("rejects another user even if they supply the admin ID", async () => {
+    vi.stubEnv("ADMIN_USER_ID", "bob");
+    await request(app).get("/api/admin/me?user_id=bob&isAdmin=true").set(auth)
+      .expect(403, { error: "Administrator access required" });
+  });
+
+  it.each([undefined, "   "])("denies access when ADMIN_USER_ID is %s", async (id) => {
+    vi.stubEnv("ADMIN_USER_ID", id);
+    await request(app).get("/api/admin/me").set(auth).expect(403);
   });
 });
 
