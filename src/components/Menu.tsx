@@ -1,5 +1,7 @@
 import { useState } from "react";
 import MenuIcon from "@mui/icons-material/Menu";
+import FactCheckOutlinedIcon from "@mui/icons-material/FactCheckOutlined";
+import { useAdminAccess } from "../hooks/useAdminAccess";
 import CloseIcon from "@mui/icons-material/Close";
 import BookmarkBorderOutlinedIcon from "@mui/icons-material/BookmarkBorderOutlined";
 import LoginOutlinedIcon from "@mui/icons-material/LoginOutlined";
@@ -37,6 +39,7 @@ const Menu = ({
   onOpenHelp,
 }: MenuProps) => {
   const { user, signOut } = useAuth();
+  const adminAccess = useAdminAccess(user?.id);
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -201,6 +204,16 @@ const Menu = ({
               )}
             </button>
 
+            {adminAccess === "allowed" && (
+              <button className="menu-option" type="button" role="menuitem"
+                onClick={() => navigate("/admin")}>
+                <span className="menu-option-icon"><FactCheckOutlinedIcon fontSize="small" /></span>
+                <span className="menu-option-copy">
+                  <strong>Admin dashboard</strong>
+                  <small>Review pending posts</small>
+                </span>
+              </button>
+            )}
             {themeOption}
 
             <button

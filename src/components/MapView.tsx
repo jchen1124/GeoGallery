@@ -728,7 +728,7 @@ const MapView = () => {
                 }
                 await fetchPosts();
 
-                showAlert("Posted successfully!", "success");
+                showAlert("Submitted for review. Your post will appear once approved.", "success");
                 closePostComposer();
               } catch (error) {
                 console.error("Error posting:", error);
