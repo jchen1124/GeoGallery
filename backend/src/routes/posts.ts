@@ -171,6 +171,7 @@ router.delete("/:id", requireAuth, async (req, res) => {
     .delete()
     .eq("id", numericId)
     .eq("user_id", res.locals.userId)
+    .neq("status", "deleting")
     .select("image_url");
 
   if (error) {

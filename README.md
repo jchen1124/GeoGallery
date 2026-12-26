@@ -258,6 +258,27 @@ npm start --prefix backend        # Run the compiled server
 npm run migrate:s3 --prefix backend
 ```
 
+## Admin post review
+
+Apply the post status and restricted-access migrations before enabling review.
+The server uses the service role, so direct client writes to the moderation
+status and S3 object key must stay disabled. Keep the image bucket private.
+
+Use the same Supabase bearer token as other authenticated API requests.
+Only the account configured in `ADMIN_USER_ID` can call these endpoints.
+
+| Method | Path | Result |
+| --- | --- | --- |
+| GET | `/api/admin/posts/pending` | Up to 50 pending posts in ascending ID order, each with a five-minute signed `imageUrl`. Pass `?after=<last-id>` for the next page. |
+| PATCH | `/api/admin/posts/:id/approve` | Publishes a pending post and returns its ID and status. |
+| DELETE | `/api/admin/posts/:id/reject` | Hides the pending post, deletes the S3 object, clears Redis, and removes the database row. |
+
+Neither decision needs a request body. Both return 404 for an approved or
+missing post. If cleanup fails after rejection, the API returns 503 and
+the post stays hidden as `deleting`. The server retries cleanup at startup
+and every minute. Repeating the rejection can also resume cleanup.
+S3 versioned buckets retain older versions unless separately removed.
+
 ## S3 Migration
 
 The migration command copies legacy post images from Supabase Storage to S3
