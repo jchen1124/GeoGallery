@@ -17,6 +17,10 @@ if (!accessKeyId || !secretAccessKey || !region || !bucketName) {
 
 export const s3 = new S3Client({
   region,
+  ...(process.env.GEOGALLERY_LOCAL === "1" && {
+    endpoint: "http://127.0.0.1:54321/storage/v1/s3",
+    forcePathStyle: true,
+  }),
   credentials: {
     accessKeyId,
     secretAccessKey,

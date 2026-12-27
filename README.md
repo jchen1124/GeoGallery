@@ -236,6 +236,32 @@ To run only Redis through Docker for local backend development:
 docker compose up redis
 ```
 
+## Test moderation with local Supabase
+
+With dependencies installed in both folders, Docker running, and the existing
+map and Google client settings in place, run from the project root:
+
+```bash
+npx supabase start
+docker compose up -d redis
+npm run dev:local
+```
+
+The last command starts Vite at `http://127.0.0.1:3000` and Express on port
+3002. It reads the local CLI credentials at startup, uses Redis database 14,
+and provisions a private `geogallery-local` bucket and a local reviewer account.
+It leaves the regular development commands and hosted configuration unchanged.
+
+1. Visit `http://127.0.0.1:3000/admin` and click **Send local reviewer link**.
+2. Open the local inbox at `http://127.0.0.1:54324` and follow the newest
+   sign-in link for `reviewer@geogallery.test` in the same browser.
+3. Return to `/admin` or open **Admin dashboard** from the map menu.
+
+Keep the local inbox private. Anyone with access to it can use the local
+reviewer's link. Real map tiles and address lookups still use the configured
+map services. Use Ctrl+C to stop the app and `npx supabase stop` to stop
+local Supabase when finished.
+
 ## Available Commands
 
 ### Frontend

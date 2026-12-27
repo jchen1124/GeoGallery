@@ -9,7 +9,8 @@ const startServer = async () => {
   const { default: app } = await import("./app");
   const { startRejectionCleanup } = await import("./services/rejectedPosts");
 
-  app.listen(PORT, () => {
+  const host = process.env.GEOGALLERY_LOCAL === "1" ? "127.0.0.1" : undefined;
+  app.listen({ port: PORT, host }, () => {
     console.log(`Server is running on http://localhost:${PORT}`);
     startRejectionCleanup();
   });
