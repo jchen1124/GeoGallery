@@ -3,6 +3,7 @@ import cors from "cors";
 import postsRoutes from "./routes/posts";
 import geocodeRoutes from "./routes/geocode";
 import bookmarksRoutes from "./routes/bookmarks";
+import adminRoutes from "./routes/admin";
 
 const app = express();
 app.set("trust proxy", 1); // Trust first proxy for rate limiting
@@ -34,5 +35,6 @@ app.use(express.json());
 app.use("/api/posts", postsRoutes);
 app.use("/geocode", geocodeRoutes);
 app.use("/api/bookmarks", bookmarksRoutes);
+app.use("/api/admin", adminRoutes);
 
 export default app;

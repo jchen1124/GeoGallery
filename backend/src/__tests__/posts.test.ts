@@ -48,6 +48,7 @@ const createTestApp = () => {
 const mockPostsQuery = (posts: unknown[]) => {
   vi.mocked(supabase.from).mockReturnValue({
     select: vi.fn().mockReturnValue({
+      eq: vi.fn().mockReturnThis(),
       order: vi.fn().mockResolvedValue({
         data: posts,
         error: null,

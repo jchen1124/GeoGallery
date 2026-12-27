@@ -14,11 +14,25 @@ router.post("/", async (req, res) => {
     return res.status(400).json({ error: "Missing post_id" });
   }
 
+  const { data: post, error: postError } = await supabase
+    .from("posts")
+    .select("id")
+    .eq("id", post_id)
+    .eq("status", "approved")
+    .maybeSingle();
+
+  if (postError) {
+    return res.status(500).json({ error: "Failed to verify post" });
+  }
+  if (!post) {
+    return res.status(404).json({ error: "Post not found" });
+  }
+
   const { data, error } = await supabase
     .from("bookmarks")
     .insert({
       user_id: res.locals.userId,
-      post_id,
+      post_id: post.id,
     })
     .select()
     .single();
@@ -53,13 +67,9 @@ router.delete("/:postId", async (req, res) => {
 router.get("/", async (_req, res) => {
   const { data, error } = await supabase
     .from("bookmarks")
-    .select(
-      `
-      post_id,
-      posts (*)
-      `
-    )
+    .select("posts!inner(*)")
     .eq("user_id", res.locals.userId)
+    .eq("posts.status", "approved")
     .order("created_at", { ascending: false });
 
   if (error) {

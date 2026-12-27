@@ -157,10 +157,10 @@ const Form = ({ location, onClose, onSubmit }: FormProps) => {
           {isLoading ? (
             <>
               <CircularProgress size={18} color="inherit" />
-              Posting…
+              Submitting…
             </>
           ) : (
-            "Publish post"
+            "Submit for review"
           )}
         </button>
       </div>

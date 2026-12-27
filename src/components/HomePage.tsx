@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import Dialog from "@mui/material/Dialog";
 import CloseIcon from "@mui/icons-material/Close";
 import ArrowOutwardIcon from "@mui/icons-material/ArrowOutward";
@@ -9,6 +9,7 @@ import Map, { Marker, Popup } from "react-map-gl/mapbox";
 import "mapbox-gl/dist/mapbox-gl.css";
 import "../styles/HomePage.css";
 import { useAuth } from "../context/AuthContext";
+import { supabase } from "../lib/supabase";
 import { GoogleLogin, type CredentialResponse } from "@react-oauth/google";
 
 type PreviewPost = {
@@ -19,11 +20,17 @@ type PreviewPost = {
   imageUrl: string | null;
 };
 
+const localReviewer = import.meta.env.DEV && import.meta.env.VITE_SUPABASE_URL === "http://127.0.0.1:54321"
+  ? import.meta.env.VITE_LOCAL_REVIEWER : undefined;
+
 const HomePage = () => {
   const { user, signInWithGoogle } = useAuth();
   const navigate = useNavigate();
-  const [loginOpen, setLoginOpen] = useState(false);
+  const location = useLocation();
+  const returnToAdmin = location.state?.returnToAdmin === true;
+  const [loginOpen, setLoginOpen] = useState(returnToAdmin);
   const [loginError, setLoginError] = useState("");
+  const [localLinkSent, setLocalLinkSent] = useState(false);
   const [posts, setPosts] = useState<PreviewPost[]>([]);
   const [selectedPost, setSelectedPost] = useState<PreviewPost | null>(null);
 
@@ -48,6 +55,17 @@ const HomePage = () => {
   const closeLogin = () => {
     setLoginOpen(false);
     setLoginError("");
+    setLocalLinkSent(false);
+    if (returnToAdmin) navigate("/", { replace: true });
+  };
+
+  const sendLocalLink = async () => {
+    setLoginError("");
+    const { error } = await supabase.auth.signInWithOtp({
+      email: localReviewer, options: { shouldCreateUser: false },
+    });
+    if (error) setLoginError("Couldn’t send the local link. Check Supabase and try again.");
+    else setLocalLinkSent(true);
   };
 
   const handleGoogleSuccess = async (response: CredentialResponse) => {
@@ -58,8 +76,7 @@ const HomePage = () => {
     try {
       setLoginError("");
       await signInWithGoogle(response.credential);
-      closeLogin();
-      navigate("/map");
+      navigate(returnToAdmin ? "/admin" : "/map", { replace: returnToAdmin });
     } catch (error) {
       console.error("Google sign-in failed:", error);
       setLoginError("Unable to sign in with Google. Please try again.");
@@ -149,7 +166,15 @@ const HomePage = () => {
         <button className="login-dialog-close" type="button" aria-label="Close sign in dialog" onClick={closeLogin}><CloseIcon fontSize="small" /></button>
         <h2 id="login-dialog-title">Sign in to GeoGallery</h2>
         <p id="login-dialog-description">Save your photos and revisit the places that matter.</p>
-        <div className="login-dialog-provider"><GoogleLogin onSuccess={handleGoogleSuccess} onError={() => setLoginError("Google sign-in failed. Please try again.")} shape="pill" size="large" text="continue_with" theme="outline" width="260" /></div>
+        <div className="login-dialog-provider">
+          {localReviewer ? (
+            localLinkSent ?
+              <a href="http://127.0.0.1:54324" target="_blank" rel="noreferrer">Open local inbox for sign-in link</a> :
+              <button className="nav-signin-button" onClick={sendLocalLink}>Send local reviewer link</button>
+          ) : (
+            <GoogleLogin onSuccess={handleGoogleSuccess} onError={() => setLoginError("Google sign-in failed. Please try again.")} shape="pill" size="large" text="continue_with" theme="outline" width="260" />
+          )}
+        </div>
         {loginError && <p className="login-error" role="alert">{loginError}</p>}
       </Dialog>
     </main>

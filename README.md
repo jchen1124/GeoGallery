@@ -134,7 +134,8 @@ Create a second file at `backend/.env`:
 
 ```env
 VITE_SUPABASE_URL=your_supabase_project_url
-VITE_SUPABASEROLE_KEY=your_supabase_service_role_key
+SUPABASE_SERVICE_ROLE_KEY=your_supabase_service_role_key
+ADMIN_USER_ID=your_supabase_user_uuid
 VITE_MAPBOX_TOKEN=your_mapbox_token
 AWS_ACCESS_KEY_ID=your_aws_access_key_id
 AWS_SECRET_ACCESS_KEY=your_aws_secret_access_key
@@ -146,6 +147,11 @@ FRONTEND_URL=http://localhost:8080
 
 Do not commit either `.env` file. The Supabase service-role key and AWS
 credentials must only be used by the backend.
+
+Set `ADMIN_USER_ID` to the reviewer's UUID from Supabase Authentication → Users.
+All routes under `/api/admin` require that user's verified Supabase session.
+`GET /api/admin/me` returns `{"isAdmin":true}` for that account. If the ID is
+unset, admin access is disabled.
 
 Use `REDIS_URL=redis://redis:6379` when the backend runs inside Docker Compose.
 Use `REDIS_URL=redis://localhost:6379` when the backend runs locally with
@@ -230,6 +236,32 @@ To run only Redis through Docker for local backend development:
 docker compose up redis
 ```
 
+## Test moderation with local Supabase
+
+With dependencies installed in both folders, Docker running, and the existing
+map and Google client settings in place, run from the project root:
+
+```bash
+npx supabase start
+docker compose up -d redis
+npm run dev:local
+```
+
+The last command starts Vite at `http://127.0.0.1:3000` and Express on port
+3002. It reads the local CLI credentials at startup, uses Redis database 14,
+and provisions a private `geogallery-local` bucket and a local reviewer account.
+It leaves the regular development commands and hosted configuration unchanged.
+
+1. Visit `http://127.0.0.1:3000/admin` and click **Send local reviewer link**.
+2. Open the local inbox at `http://127.0.0.1:54324` and follow the newest
+   sign-in link for `reviewer@geogallery.test` in the same browser.
+3. Return to `/admin` or open **Admin dashboard** from the map menu.
+
+Keep the local inbox private. Anyone with access to it can use the local
+reviewer's link. Real map tiles and address lookups still use the configured
+map services. Use Ctrl+C to stop the app and `npx supabase stop` to stop
+local Supabase when finished.
+
 ## Available Commands
 
 ### Frontend
@@ -251,6 +283,27 @@ npm run test:watch --prefix backend
 npm start --prefix backend        # Run the compiled server
 npm run migrate:s3 --prefix backend
 ```
+
+## Admin post review
+
+Apply the post status and restricted-access migrations before enabling review.
+The server uses the service role, so direct client writes to the moderation
+status and S3 object key must stay disabled. Keep the image bucket private.
+
+Use the same Supabase bearer token as other authenticated API requests.
+Only the account configured in `ADMIN_USER_ID` can call these endpoints.
+
+| Method | Path | Result |
+| --- | --- | --- |
+| GET | `/api/admin/posts/pending` | Up to 50 pending posts in ascending ID order, each with a five-minute signed `imageUrl`. Pass `?after=<last-id>` for the next page. |
+| PATCH | `/api/admin/posts/:id/approve` | Publishes a pending post and returns its ID and status. |
+| DELETE | `/api/admin/posts/:id/reject` | Hides the pending post, deletes the S3 object, clears Redis, and removes the database row. |
+
+Neither decision needs a request body. Both return 404 for an approved or
+missing post. If cleanup fails after rejection, the API returns 503 and
+the post stays hidden as `deleting`. The server retries cleanup at startup
+and every minute. Repeating the rejection can also resume cleanup.
+S3 versioned buckets retain older versions unless separately removed.
 
 ## S3 Migration
 
